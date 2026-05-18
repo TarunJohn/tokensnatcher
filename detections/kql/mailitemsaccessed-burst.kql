@@ -1,0 +1,48 @@
+// ============================================================================
+// TokenSnatcher // Detection 05
+// MailItemsAccessed burst (programmatic reading pattern)
+// ----------------------------------------------------------------------------
+// After a successful AiTM replay, the attacker usually wants to read the
+// entire mailbox before the session dies. This produces a burst of
+// MailItemsAccessed events at machine speed (dozens per minute). Humans
+// reading mail produce a much lower rate with longer dwell time.
+// Requires E5 or Microsoft 365 G5 / equivalent for MailItemsAccessed.
+//
+// MITRE: T1114.002 (Remote Email Collection)
+// Phase: Post compromise (right after Replay)
+// Source: OfficeActivity (UAL) // MailItemsAccessed operation
+// FP rate: LOW for true bursts. eDiscovery and IMAP clients can trigger.
+// ============================================================================
+
+let burst_threshold = 30;     // items
+let burst_window    = 5m;     // within this rolling window
+OfficeActivity
+| where TimeGenerated > ago(24h)
+| where Operation == "MailItemsAccessed"
+| where ClientInfoString !contains "Client=eDiscovery"
+| extend ClientIP = tostring(ClientIPAddress)
+| summarize
+    ItemsAccessed = count(),
+    DistinctFolders = dcount(tostring(Folders)),
+    Clients = make_set(ClientInfoString, 10),
+    SourceIPs = make_set(ClientIP, 10),
+    FirstAccess = min(TimeGenerated),
+    LastAccess = max(TimeGenerated)
+    by UserId, bin(TimeGenerated, burst_window)
+| where ItemsAccessed >= burst_threshold
+| extend RatePerMinute = round(toreal(ItemsAccessed) / (toreal(datetime_diff('second', LastAccess, FirstAccess)) / 60.0), 1)
+| where RatePerMinute > 6  // a human reading mail rarely exceeds 6 messages per minute sustained
+| project
+    WindowStart = TimeGenerated,
+    UserId,
+    ItemsAccessed,
+    DistinctFolders,
+    RatePerMinute,
+    SourceIPs,
+    Clients,
+    Severity = case(
+        ItemsAccessed > 200, "HIGH",
+        ItemsAccessed > 100, "MEDIUM",
+        "LOW"
+    )
+| order by ItemsAccessed desc

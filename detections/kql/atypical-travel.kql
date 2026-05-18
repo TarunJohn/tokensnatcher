@@ -1,0 +1,55 @@
+// ============================================================================
+// TokenSnatcher // Detection 02
+// Atypical travel after sign in
+// ----------------------------------------------------------------------------
+// Detects when the same user authenticates from two geographically distant
+// locations within a window that makes physical travel impossible.
+// This is the classic AiTM token replay tell. The legitimate user signed
+// in from their office. Seconds later, the stolen cookie is replayed from
+// a different country.
+//
+// MITRE: T1078.004 (Cloud Accounts), T1557 (Adversary in the Middle)
+// Phase: Replay
+// Source: SigninLogs (Entra ID)
+// FP rate: LOW once tuned for VPN ranges and roaming users
+// ============================================================================
+
+let lookback = 1h;
+let max_travel_kmh = 900;  // commercial jet cruise speed
+SigninLogs
+| where TimeGenerated > ago(lookback)
+| where ResultType == 0  // successful sign ins only
+| where isnotempty(LocationDetails.countryOrRegion)
+| extend Country = tostring(LocationDetails.countryOrRegion)
+| extend City    = tostring(LocationDetails.city)
+| extend Lat     = todouble(LocationDetails.geoCoordinates.latitude)
+| extend Lon     = todouble(LocationDetails.geoCoordinates.longitude)
+| sort by UserPrincipalName asc, TimeGenerated asc
+| serialize
+| extend PrevTime  = prev(TimeGenerated, 1)
+| extend PrevUser  = prev(UserPrincipalName, 1)
+| extend PrevLat   = prev(Lat, 1)
+| extend PrevLon   = prev(Lon, 1)
+| extend PrevCity  = prev(City, 1)
+| extend PrevIP    = prev(IPAddress, 1)
+| where UserPrincipalName == PrevUser
+| where PrevLat != Lat or PrevLon != Lon
+| extend MinutesBetween = datetime_diff('minute', TimeGenerated, PrevTime)
+| where MinutesBetween between (1 .. 240)
+| extend DistanceKm = geo_distance_2points(PrevLon, PrevLat, Lon, Lat) / 1000
+| extend RequiredSpeedKmh = DistanceKm / (toreal(MinutesBetween) / 60.0)
+| where RequiredSpeedKmh > max_travel_kmh
+| project
+    TimeGenerated,
+    UserPrincipalName,
+    PreviousLogin = PrevTime,
+    PreviousCity  = PrevCity,
+    PreviousIP    = PrevIP,
+    CurrentCity   = City,
+    CurrentIP     = IPAddress,
+    DistanceKm    = round(DistanceKm, 0),
+    MinutesBetween,
+    RequiredSpeedKmh = round(RequiredSpeedKmh, 0),
+    UserAgent,
+    AppDisplayName
+| order by RequiredSpeedKmh desc

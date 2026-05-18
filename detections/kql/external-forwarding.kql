@@ -1,0 +1,52 @@
+// ============================================================================
+// TokenSnatcher // Detection 07
+// External forwarding rule created
+// ----------------------------------------------------------------------------
+// Catches inbox rules that forward, redirect, or BCC mail to any external
+// domain. AiTM operators frequently set these so they keep receiving the
+// victim's mail even after the stolen session expires. Microsoft's default
+// transport rule should block most external auto forwarding, but rules
+// created via OWA or EWS sometimes slip through.
+//
+// MITRE: T1098.005 (Email Forwarding Rule)
+// Phase: Persist
+// Source: OfficeActivity (Unified Audit Log)
+// FP rate: LOW. Allowlist business approved external forwarding addresses.
+// ============================================================================
+
+let internal_domains = dynamic(["contoso.com", "contoso.onmicrosoft.com"]);
+let allowlist_external = dynamic([]);  // explicitly approved external forwards
+OfficeActivity
+| where TimeGenerated > ago(24h)
+| where Operation in ("New-InboxRule", "Set-InboxRule", "UpdateInboxRules", "Set-Mailbox")
+| extend Params = parse_json(Parameters)
+| mv-apply p = Params on
+    (
+        extend ParamName = tostring(p.Name), ParamValue = tostring(p.Value)
+        | summarize make_bag(pack(ParamName, ParamValue))
+    )
+| extend
+    RuleName       = tostring(bag_["Name"]),
+    ForwardTo      = tostring(bag_["ForwardTo"]),
+    RedirectTo     = tostring(bag_["RedirectTo"]),
+    ForwardingSmtp = tostring(bag_["ForwardingSmtpAddress"]),
+    ForwardingAddr = tostring(bag_["ForwardingAddress"])
+| extend ForwardTarget = strcat(ForwardTo, " ", RedirectTo, " ", ForwardingSmtp, " ", ForwardingAddr)
+| where isnotempty(trim(@"\s", ForwardTarget))
+| extend ExternalDomain = extract(@"@([\w.-]+)", 1, ForwardTarget)
+| where isnotempty(ExternalDomain)
+| where not(ExternalDomain in~ (internal_domains))
+| where not(ForwardTarget has_any (allowlist_external))
+| project
+    TimeGenerated,
+    UserId,
+    ClientIP,
+    Operation,
+    RuleName,
+    ForwardTo,
+    RedirectTo,
+    ForwardingSmtpAddress = ForwardingSmtp,
+    ForwardingAddress = ForwardingAddr,
+    ExternalDomain,
+    Severity = "HIGH"
+| order by TimeGenerated desc

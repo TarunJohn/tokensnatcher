@@ -1,0 +1,52 @@
+// ============================================================================
+// TokenSnatcher // Detection 08
+// OAuth consent granted to unverified publisher
+// ----------------------------------------------------------------------------
+// A secondary persistence path. After token theft, attackers register a
+// malicious Entra ID application and trick the victim (or just the
+// hijacked session) into granting Mail.ReadWrite and offline_access.
+// The refresh token survives session revocation. This detection flags
+// consent grants to apps published by unverified or new publishers.
+//
+// MITRE: T1098.001 (Additional Cloud Credentials), T1528 (Steal Application Access Token)
+// Phase: Persist
+// Source: AuditLogs (Entra ID)
+// FP rate: MEDIUM. Many legitimate SaaS apps lack publisher verification.
+//          Pair with allowlist of approved apps.
+// ============================================================================
+
+let high_risk_scopes = dynamic([
+    "Mail.ReadWrite", "Mail.Send", "Mail.ReadWrite.All", "Mail.Read.All",
+    "Files.ReadWrite.All", "Files.Read.All",
+    "Directory.ReadWrite.All", "Directory.AccessAsUser.All",
+    "User.ReadWrite.All", "Application.ReadWrite.All",
+    "offline_access"
+]);
+AuditLogs
+| where TimeGenerated > ago(24h)
+| where OperationName in ("Consent to application", "Add delegated permission grant", "Add app role assignment grant to user")
+| extend Initiator = tostring(parse_json(tostring(InitiatedBy.user)).userPrincipalName)
+| extend AppName = tostring(parse_json(tostring(TargetResources))[0].displayName)
+| extend AppId   = tostring(parse_json(tostring(TargetResources))[0].id)
+| extend ModifiedProps = parse_json(tostring(parse_json(tostring(TargetResources))[0].modifiedProperties))
+| mv-expand mp = ModifiedProps
+| extend PropName = tostring(mp.displayName), NewValue = tostring(mp.newValue)
+| where PropName == "ConsentAction.Permissions"
+| extend Scopes = extract_all(@"Scope: ([\w.]+)", NewValue)
+| extend RiskyScopes = set_intersect(Scopes, high_risk_scopes)
+| where array_length(RiskyScopes) > 0
+| extend PublisherVerified = tostring(parse_json(tostring(AdditionalDetails))[0].value)
+| project
+    TimeGenerated,
+    Initiator,
+    AppName,
+    AppId,
+    Scopes,
+    RiskyScopes,
+    PublisherVerified,
+    Severity = case(
+        array_length(RiskyScopes) >= 3, "HIGH",
+        array_length(RiskyScopes) >= 1, "MEDIUM",
+        "LOW"
+    )
+| order by TimeGenerated desc

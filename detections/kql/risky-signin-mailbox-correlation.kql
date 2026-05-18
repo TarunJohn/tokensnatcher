@@ -1,0 +1,42 @@
+// ============================================================================
+// TokenSnatcher // Detection 14
+// Risky sign in correlated with subsequent mailbox activity
+// ----------------------------------------------------------------------------
+// The high confidence chain. A sign in is flagged risky by Identity
+// Protection AND within 10 minutes that same user touches their mailbox
+// (MailItemsAccessed, MoveToDeletedItems, New-InboxRule, Send). This is
+// the AiTM signature: stolen session, immediate mailbox access.
+//
+// MITRE: T1557 + T1114.002 + T1098.005
+// Phase: Replay + Post compromise
+// Source: SigninLogs JOIN OfficeActivity
+// FP rate: VERY LOW. This is your highest fidelity AiTM detection.
+// ============================================================================
+
+let window = 10m;
+let risky_signins = SigninLogs
+    | where TimeGenerated > ago(24h)
+    | where ResultType == 0
+    | where RiskLevelAggregated in ("high", "medium")
+        or RiskState in ("atRisk", "confirmedCompromised")
+        or RiskEventTypes_V2 has_any ("anonymizedIPAddress", "unfamiliarFeatures", "atypicalTravel", "unlikelyTravel")
+    | project SigninTime = TimeGenerated, UserPrincipalName, SigninIP = IPAddress, RiskLevel = RiskLevelAggregated, RiskEvents = tostring(RiskEventTypes_V2), SessionId;
+let mailbox_activity = OfficeActivity
+    | where TimeGenerated > ago(24h)
+    | where Operation in ("MailItemsAccessed", "New-InboxRule", "Set-InboxRule", "Send", "MoveToDeletedItems", "SoftDelete")
+    | project ActivityTime = TimeGenerated, UserId, Operation, ClientIP = ClientIPAddress, AuditData = ResultStatus;
+risky_signins
+| join kind=inner (mailbox_activity) on $left.UserPrincipalName == $right.UserId
+| where ActivityTime between (SigninTime .. SigninTime + window)
+| project
+    SigninTime,
+    UserPrincipalName,
+    SigninIP,
+    RiskLevel,
+    RiskEvents,
+    ActivityTime,
+    SecondsAfterSignin = datetime_diff('second', ActivityTime, SigninTime),
+    Operation,
+    ActivityIP = ClientIP,
+    Severity = "CRITICAL"
+| order by SigninTime desc

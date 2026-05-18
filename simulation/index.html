@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TokenSnatcher // AiTM Attack Simulation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700;800&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg-0: #0a0a0c;
+    --bg-1: #111114;
+    --bg-2: #16161a;
+    --bg-3: #1d1d23;
+    --line: #2a2a33;
+    --line-soft: #1f1f26;
+    --ink: #e8e8ea;
+    --ink-dim: #8a8a95;
+    --ink-faint: #565664;
+    --red: #ff3a3a;
+    --red-glow: #ff3a3a33;
+    --amber: #ffb84d;
+    --amber-glow: #ffb84d22;
+    --green: #4ade80;
+    --green-glow: #4ade8022;
+    --blue: #60a5fa;
+    --mono: 'JetBrains Mono', ui-monospace, monospace;
+    --serif: 'Instrument Serif', serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg-0); color: var(--ink); font-family: var(--mono); font-size: 14px; line-height: 1.5; overflow-x: hidden; }
+
+  /* scanline + grain overlay */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; pointer-events: none; z-index: 1000;
+    background:
+      repeating-linear-gradient(0deg, rgba(255,255,255,0.012) 0 1px, transparent 1px 3px),
+      radial-gradient(ellipse at top, rgba(255,58,58,0.04), transparent 60%);
+  }
+  body::after {
+    content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 999;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.06'/%3E%3C/svg%3E");
+    opacity: 0.4;
+  }
+
+  .shell { max-width: 1280px; margin: 0 auto; padding: 24px; position: relative; z-index: 2; }
+
+  /* top bar */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 18px; border: 1px solid var(--line); background: var(--bg-1);
+    margin-bottom: 24px;
+  }
+  .brand { display: flex; align-items: baseline; gap: 14px; }
+  .brand-mark {
+    font-family: var(--serif); font-style: italic; font-size: 26px; letter-spacing: -0.5px;
+    color: var(--ink);
+  }
+  .brand-mark::before { content: '◣ '; color: var(--red); font-family: var(--mono); font-style: normal; }
+  .brand-tag { color: var(--ink-faint); font-size: 11px; text-transform: uppercase; letter-spacing: 2px; }
+  .status { display: flex; gap: 18px; font-size: 11px; color: var(--ink-dim); }
+  .status span b { color: var(--green); font-weight: 500; }
+  .pulse { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); margin-right: 6px; animation: pulse 1.6s infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+  /* hero */
+  .hero { display: grid; grid-template-columns: 1.4fr 1fr; gap: 0; border: 1px solid var(--line); background: var(--bg-1); margin-bottom: 32px; }
+  .hero-left { padding: 40px 36px; border-right: 1px solid var(--line); }
+  .hero-eyebrow { font-size: 11px; color: var(--red); letter-spacing: 3px; text-transform: uppercase; margin-bottom: 18px; }
+  .hero-title {
+    font-family: var(--serif); font-size: 52px; line-height: 1.05; font-weight: 400; letter-spacing: -1.5px;
+    margin-bottom: 16px;
+  }
+  .hero-title em { font-style: italic; color: var(--amber); }
+  .hero-sub { color: var(--ink-dim); font-size: 13px; max-width: 480px; line-height: 1.7; }
+  .hero-meta { display: flex; gap: 28px; margin-top: 32px; padding-top: 24px; border-top: 1px dashed var(--line); }
+  .meta { font-size: 10px; color: var(--ink-faint); text-transform: uppercase; letter-spacing: 1.5px; }
+  .meta b { display: block; color: var(--ink); font-size: 14px; font-weight: 500; letter-spacing: 0; margin-top: 4px; text-transform: none; }
+
+  .hero-right { padding: 28px; background: var(--bg-0); position: relative; }
+  .killchain-title { font-size: 10px; color: var(--ink-faint); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 18px; }
+  .kc-step { display: flex; align-items: center; gap: 12px; padding: 8px 0; font-size: 12px; color: var(--ink-dim); border-bottom: 1px dotted var(--line-soft); }
+  .kc-step:last-child { border-bottom: none; }
+  .kc-num { font-family: var(--mono); color: var(--red); font-weight: 700; width: 22px; }
+  .kc-label { flex: 1; }
+  .kc-tag { font-size: 9px; padding: 2px 6px; border: 1px solid var(--line); color: var(--ink-faint); }
+
+  /* control deck */
+  .deck {
+    display: grid; grid-template-columns: 1fr 1fr 1fr 1fr;
+    gap: 16px; margin-bottom: 32px;
+  }
+  .stat {
+    border: 1px solid var(--line); background: var(--bg-1); padding: 18px;
+    position: relative; overflow: hidden;
+  }
+  .stat::after {
+    content: ''; position: absolute; top: 0; right: 0; width: 60px; height: 60px;
+    background: radial-gradient(circle, var(--red-glow), transparent 70%); opacity: 0;
+    transition: opacity 0.4s;
+  }
+  .stat.active::after { opacity: 1; }
+  .stat-label { font-size: 10px; color: var(--ink-faint); text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 10px; }
+  .stat-value { font-family: var(--serif); font-size: 32px; font-weight: 400; line-height: 1; }
+  .stat-value.red { color: var(--red); }
+  .stat-value.amber { color: var(--amber); }
+  .stat-value.green { color: var(--green); }
+  .stat-sub { font-size: 10px; color: var(--ink-dim); margin-top: 8px; }
+
+  /* main simulation */
+  .sim {
+    display: grid; grid-template-columns: 1fr 1fr;
+    border: 1px solid var(--line); background: var(--bg-1); min-height: 600px;
+    margin-bottom: 32px;
+  }
+  .sim-panel { padding: 24px; }
+  .sim-panel.attacker { border-right: 1px solid var(--line); background: linear-gradient(180deg, var(--bg-1), #14080a); }
+  .sim-panel.defender { background: linear-gradient(180deg, var(--bg-1), #081410); }
+
+  .panel-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-bottom: 14px; margin-bottom: 18px; border-bottom: 1px solid var(--line);
+  }
+  .panel-title { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; }
+  .panel-title.red { color: var(--red); }
+  .panel-title.green { color: var(--green); }
+  .panel-title::before { content: '▮ '; }
+  .panel-id { font-size: 10px; color: var(--ink-faint); }
+
+  .terminal {
+    background: var(--bg-0); border: 1px solid var(--line-soft); padding: 14px;
+    min-height: 480px; max-height: 480px; overflow-y: auto;
+    font-size: 12px; line-height: 1.7;
+  }
+  .terminal::-webkit-scrollbar { width: 6px; }
+  .terminal::-webkit-scrollbar-track { background: var(--bg-0); }
+  .terminal::-webkit-scrollbar-thumb { background: var(--line); }
+
+  .log { display: flex; gap: 10px; opacity: 0; transform: translateY(4px); animation: appear 0.3s forwards; }
+  @keyframes appear { to { opacity: 1; transform: translateY(0); } }
+  .log-time { color: var(--ink-faint); font-size: 11px; min-width: 60px; }
+  .log-msg { flex: 1; }
+  .log-msg .tag { display: inline-block; padding: 1px 5px; font-size: 9px; margin-right: 6px; font-weight: 700; letter-spacing: 1px; }
+  .tag.exec { background: var(--red); color: #000; }
+  .tag.recv { background: var(--amber); color: #000; }
+  .tag.send { background: var(--blue); color: #000; }
+  .tag.alert { background: var(--red); color: #fff; animation: flash 0.6s 3; }
+  .tag.warn { background: var(--amber); color: #000; }
+  .tag.info { background: var(--ink-faint); color: #000; }
+  .tag.ok { background: var(--green); color: #000; }
+  @keyframes flash { 50% { opacity: 0.4; } }
+
+  .log-msg code { color: var(--amber); background: rgba(255,184,77,0.08); padding: 1px 5px; font-size: 11px; }
+  .log-msg .url { color: var(--red); text-decoration: underline; text-decoration-style: dotted; }
+  .log-msg .ip { color: var(--blue); }
+
+  /* control row */
+  .controls {
+    display: flex; align-items: center; gap: 14px; margin-bottom: 24px;
+    padding: 18px; border: 1px solid var(--line); background: var(--bg-1);
+  }
+  .ctrl-label { font-size: 11px; color: var(--ink-faint); letter-spacing: 2px; text-transform: uppercase; margin-right: 8px; }
+  .btn {
+    border: 1px solid var(--line); background: var(--bg-2); color: var(--ink);
+    padding: 10px 18px; font-family: var(--mono); font-size: 12px; font-weight: 500;
+    cursor: pointer; letter-spacing: 0.5px; transition: all 0.2s; text-transform: uppercase;
+  }
+  .btn:hover { border-color: var(--red); color: var(--red); }
+  .btn.primary { background: var(--red); color: #000; border-color: var(--red); }
+  .btn.primary:hover { background: #ff5555; box-shadow: 0 0 20px var(--red-glow); }
+  .btn.ghost { background: transparent; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .speed { display: flex; gap: 4px; margin-left: auto; }
+  .speed button {
+    background: var(--bg-2); border: 1px solid var(--line); color: var(--ink-dim);
+    padding: 6px 10px; font-family: var(--mono); font-size: 10px; cursor: pointer;
+  }
+  .speed button.active { background: var(--ink); color: #000; border-color: var(--ink); }
+
+  /* phase tracker */
+  .phases { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0; margin-bottom: 24px; }
+  .phase {
+    padding: 14px 12px; border: 1px solid var(--line); border-right: none;
+    background: var(--bg-1); position: relative; transition: all 0.4s;
+  }
+  .phase:last-child { border-right: 1px solid var(--line); }
+  .phase.active { background: var(--bg-3); }
+  .phase.active::before {
+    content: ''; position: absolute; left: 0; top: 0; height: 2px; width: 100%;
+    background: var(--red); box-shadow: 0 0 10px var(--red);
+  }
+  .phase.done { background: var(--bg-1); }
+  .phase.done .phase-num { color: var(--green); }
+  .phase-num { font-size: 10px; color: var(--ink-faint); margin-bottom: 4px; letter-spacing: 1px; }
+  .phase-name { font-size: 11px; color: var(--ink); font-weight: 500; }
+  .phase.active .phase-name { color: var(--amber); }
+
+  /* detection summary */
+  .det-summary {
+    border: 1px solid var(--line); background: var(--bg-1); padding: 28px;
+    margin-bottom: 24px;
+  }
+  .det-title { font-family: var(--serif); font-size: 28px; margin-bottom: 6px; font-weight: 400; }
+  .det-sub { color: var(--ink-dim); font-size: 12px; margin-bottom: 24px; }
+  .det-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .det-card { padding: 18px; border: 1px solid var(--line); background: var(--bg-0); }
+  .det-card-num { font-family: var(--serif); font-size: 36px; color: var(--green); line-height: 1; }
+  .det-card-name { font-size: 12px; margin-top: 8px; font-weight: 500; }
+  .det-card-desc { font-size: 11px; color: var(--ink-dim); margin-top: 6px; line-height: 1.6; }
+
+  /* footer */
+  footer {
+    border-top: 1px solid var(--line); padding: 24px 0; margin-top: 40px;
+    display: flex; justify-content: space-between; align-items: center;
+    color: var(--ink-faint); font-size: 11px;
+  }
+  footer a { color: var(--ink-dim); text-decoration: none; border-bottom: 1px dotted var(--ink-faint); }
+
+  /* responsive */
+  @media (max-width: 980px) {
+    .hero { grid-template-columns: 1fr; }
+    .hero-left { border-right: none; border-bottom: 1px solid var(--line); }
+    .hero-title { font-size: 36px; }
+    .deck { grid-template-columns: 1fr 1fr; }
+    .sim { grid-template-columns: 1fr; }
+    .sim-panel.attacker { border-right: none; border-bottom: 1px solid var(--line); }
+    .phases { grid-template-columns: repeat(2, 1fr); }
+    .phase { border-right: 1px solid var(--line); border-bottom: none; }
+    .det-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark">TokenSnatcher</div>
+      <div class="brand-tag">AiTM Lab // v1.0</div>
+    </div>
+    <div class="status">
+      <span><span class="pulse"></span>SIMULATION READY</span>
+      <span>SAFE MODE: <b>ON</b></span>
+      <span>SCENARIO: <b>S1.AITM</b></span>
+    </div>
+  </div>
+
+  <section class="hero">
+    <div class="hero-left">
+      <div class="hero-eyebrow">Scenario 01 // Adversary in the Middle</div>
+      <h1 class="hero-title">Watch an attacker <em>steal a session</em>, bypass MFA, and live inside the inbox.</h1>
+      <p class="hero-sub">
+        A safe, fully scripted walkthrough of the modern Microsoft 365 token theft kill chain.
+        Every event maps to a real Entra ID sign in, Exchange audit log, or Graph API call.
+        Defender side detection opportunities are surfaced inline so you can build the muscle to spot it in production.
+      </p>
+      <div class="hero-meta">
+        <div class="meta">MITRE ATT&amp;CK<b>T1557, T1078.004, T1098.005</b></div>
+        <div class="meta">DETECTIONS SHIPPED<b>14 Queries</b></div>
+        <div class="meta">RUNTIME<b>~ 4 Minutes</b></div>
+      </div>
+    </div>
+    <div class="hero-right">
+      <div class="killchain-title">Kill Chain</div>
+      <div class="kc-step"><span class="kc-num">01</span><span class="kc-label">Phishing email delivery</span><span class="kc-tag">T1566</span></div>
+      <div class="kc-step"><span class="kc-num">02</span><span class="kc-label">Victim clicks AiTM proxy URL</span><span class="kc-tag">T1204</span></div>
+      <div class="kc-step"><span class="kc-num">03</span><span class="kc-label">Credentials relayed live</span><span class="kc-tag">T1557</span></div>
+      <div class="kc-step"><span class="kc-num">04</span><span class="kc-label">MFA satisfied via proxy</span><span class="kc-tag">T1621</span></div>
+      <div class="kc-step"><span class="kc-num">05</span><span class="kc-label">Session cookie exfiltrated</span><span class="kc-tag">T1539</span></div>
+      <div class="kc-step"><span class="kc-num">06</span><span class="kc-label">Token replayed from new geo</span><span class="kc-tag">T1078.004</span></div>
+      <div class="kc-step"><span class="kc-num">07</span><span class="kc-label">Inbox rule persistence</span><span class="kc-tag">T1098.005</span></div>
+    </div>
+  </section>
+
+  <div class="phases" id="phases">
+    <div class="phase" data-p="0"><div class="phase-num">PHASE 01</div><div class="phase-name">Recon</div></div>
+    <div class="phase" data-p="1"><div class="phase-num">PHASE 02</div><div class="phase-name">Lure</div></div>
+    <div class="phase" data-p="2"><div class="phase-num">PHASE 03</div><div class="phase-name">Relay</div></div>
+    <div class="phase" data-p="3"><div class="phase-num">PHASE 04</div><div class="phase-name">MFA Bypass</div></div>
+    <div class="phase" data-p="4"><div class="phase-num">PHASE 05</div><div class="phase-name">Token Theft</div></div>
+    <div class="phase" data-p="5"><div class="phase-num">PHASE 06</div><div class="phase-name">Replay</div></div>
+    <div class="phase" data-p="6"><div class="phase-num">PHASE 07</div><div class="phase-name">Persist</div></div>
+  </div>
+
+  <div class="controls">
+    <span class="ctrl-label">Operator Console</span>
+    <button class="btn primary" id="run">▶ Run Simulation</button>
+    <button class="btn ghost" id="pause" disabled>⏸ Pause</button>
+    <button class="btn ghost" id="reset">↺ Reset</button>
+    <div class="speed">
+      <button data-s="0.5">0.5x</button>
+      <button data-s="1" class="active">1x</button>
+      <button data-s="2">2x</button>
+      <button data-s="4">4x</button>
+    </div>
+  </div>
+
+  <div class="deck">
+    <div class="stat" id="stat-events">
+      <div class="stat-label">Events Generated</div>
+      <div class="stat-value">0</div>
+      <div class="stat-sub">Sign in, audit, graph</div>
+    </div>
+    <div class="stat" id="stat-iocs">
+      <div class="stat-label">IoCs Surfaced</div>
+      <div class="stat-value amber">0</div>
+      <div class="stat-sub">URLs, IPs, user agents</div>
+    </div>
+    <div class="stat" id="stat-alerts">
+      <div class="stat-label">Detections Fired</div>
+      <div class="stat-value red">0</div>
+      <div class="stat-sub">Defender side rules</div>
+    </div>
+    <div class="stat" id="stat-mttd">
+      <div class="stat-label">Time to Detect</div>
+      <div class="stat-value green">--</div>
+      <div class="stat-sub">Token replay → first alert</div>
+    </div>
+  </div>
+
+  <section class="sim">
+    <div class="sim-panel attacker">
+      <div class="panel-header">
+        <div class="panel-title red">Attacker View</div>
+        <div class="panel-id">node: aitm-proxy-01 // 185.220.101.47</div>
+      </div>
+      <div class="terminal" id="atk-log">
+        <div class="log"><span class="log-time">--:--:--</span><span class="log-msg"><span class="tag info">IDLE</span>Awaiting operator. Click Run Simulation to begin.</span></div>
+      </div>
+    </div>
+    <div class="sim-panel defender">
+      <div class="panel-header">
+        <div class="panel-title green">Defender View</div>
+        <div class="panel-id">tenant: contoso.onmicrosoft.com // GSOC tier 2</div>
+      </div>
+      <div class="terminal" id="def-log">
+        <div class="log"><span class="log-time">--:--:--</span><span class="log-msg"><span class="tag info">READY</span>SIEM connected. Sentinel + MDE + Defender for O365 streaming.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="det-summary">
+    <h2 class="det-title">What you just saw, in defender terms.</h2>
+    <p class="det-sub">Every phase of this attack leaves at least one detectable artifact. Map them, hunt them, write them down.</p>
+    <div class="det-grid">
+      <div class="det-card">
+        <div class="det-card-num">04</div>
+        <div class="det-card-name">High signal events</div>
+        <div class="det-card-desc">Unfamiliar sign in properties, non interactive token replay, suspicious inbox rule, atypical user agent string.</div>
+      </div>
+      <div class="det-card">
+        <div class="det-card-num">14</div>
+        <div class="det-card-name">KQL queries shipped</div>
+        <div class="det-card-desc">Drop into Microsoft Sentinel or Defender XDR Advanced Hunting. Tuned for low false positives.</div>
+      </div>
+      <div class="det-card">
+        <div class="det-card-num">02</div>
+        <div class="det-card-name">Sigma rules included</div>
+        <div class="det-card-desc">Portable across Splunk, Elastic, Chronicle. Convert with sigma cli or pySigma.</div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div>TokenSnatcher // built for Red teams, blue teams, and curious defenders.</div>
+    <div>SAFE. SIMULATED. NO REAL TENANT TOUCHED. <a href="../README.md">README</a></div>
+  </footer>
+</div>
+
+<script>
+  const phases = [
+    {
+      name: 'Recon',
+      atk: [
+        ['EXEC', 'Targeting contoso.com via LinkedIn scrape. Identified 12 finance team members.'],
+        ['EXEC', 'Selected target: <code>jdoe@contoso.com</code> (Senior AP Specialist).'],
+        ['INFO', 'Tenant discovered via <code>login.microsoftonline.com/contoso.com/.well-known/openid-configuration</code>.'],
+        ['EXEC', 'Provisioned lookalike domain <span class="url">contoso-secure-docs[.]com</span> via Namecheap, 7 minutes ago.'],
+      ],
+      def: [
+        ['INFO', 'No tenant signal yet. Recon happens off your perimeter.'],
+        ['WARN', 'Newly registered domain <span class="url">contoso-secure-docs[.]com</span> visible in passive DNS feed.'],
+      ],
+    },
+    {
+      name: 'Lure',
+      atk: [
+        ['SEND', 'Phishing email sent. Subject: "Updated wire instructions - Acme Corp Q2".'],
+        ['INFO', 'Lure links to <span class="url">https://contoso-secure-docs[.]com/sharepoint/auth</span>.'],
+        ['INFO', 'Headers spoofed to look like SharePoint share notification.'],
+      ],
+      def: [
+        ['WARN', 'Defender for O365 flags message with low confidence. URL detonated in sandbox.'],
+        ['INFO', 'Sandbox sees a Microsoft branded login page. No malware. Verdict: <b>SUSPICIOUS</b> not <b>MALICIOUS</b>.'],
+        ['INFO', 'Message delivered to inbox. Banner appended: "External Sender".'],
+      ],
+    },
+    {
+      name: 'Relay',
+      atk: [
+        ['RECV', 'Victim <code>jdoe@contoso.com</code> clicked the link. User agent: Edge 126 / Win11.'],
+        ['EXEC', 'evilginx2 phishlet <code>o365.yaml</code> loaded. Reverse proxy active.'],
+        ['SEND', 'Forwarding victim browser to real <span class="url">login.microsoftonline.com</span>.'],
+        ['RECV', 'Captured username: <code>jdoe@contoso.com</code>.'],
+        ['RECV', 'Captured password: <code>[REDACTED]</code>. Length: 14.'],
+      ],
+      def: [
+        ['INFO', 'Entra ID sign in begins. <code>AppDisplayName: Office 365</code>.'],
+        ['INFO', 'Source IP: <span class="ip">185.220.101.47</span> (Datacenter, NL). UA matches victim browser.'],
+        ['WARN', 'Sign in property: <b>unfamiliarFeatures</b> = "ipAddress, location". Risk: <b>LOW</b>.'],
+      ],
+    },
+    {
+      name: 'MFA Bypass',
+      atk: [
+        ['EXEC', 'Microsoft prompts MFA. Authenticator push relayed to victim phone.'],
+        ['INFO', 'Victim approves push. They believe they are logging in normally.'],
+        ['RECV', 'MFA challenge satisfied. <code>amr: [pwd, mfa]</code>.'],
+      ],
+      def: [
+        ['INFO', 'MFA prompt succeeded. <code>authenticationDetails: succeeded</code>.'],
+        ['INFO', 'AuthenticationMethod: <code>Microsoft Authenticator push notification</code>.'],
+        ['WARN', 'No anomaly. The user really did approve. This is why AiTM is dangerous.'],
+      ],
+    },
+    {
+      name: 'Token Theft',
+      atk: [
+        ['RECV', 'Microsoft returns ESTSAUTHPERSISTENT cookie + access token + refresh token.'],
+        ['EXEC', 'Cookies harvested into <code>creds.db</code>. Token TTL: 1h, refresh: 90d.'],
+        ['SEND', 'Forwarded victim to real <code>outlook.office.com</code> so they suspect nothing.'],
+        ['INFO', 'Loot transferred to C2 at <span class="ip">94.156.65.12</span>.'],
+      ],
+      def: [
+        ['INFO', 'Successful interactive sign in logged. No alert fires. Yet.'],
+        ['INFO', 'Identity Protection: <b>userRiskState: none</b>. We have not seen the replay.'],
+      ],
+    },
+    {
+      name: 'Replay',
+      atk: [
+        ['EXEC', 'Injecting stolen ESTSAUTHPERSISTENT into headless Chromium on attacker host.'],
+        ['EXEC', 'Browsing <span class="url">outlook.office.com</span>. Session resumes. <b>No MFA prompt</b>.'],
+        ['EXEC', 'Listing recent emails. Searching for "wire", "invoice", "ACH".'],
+        ['EXEC', 'Reading thread: <code>RE: Q2 vendor payment - urgent</code>.'],
+      ],
+      def: [
+        ['ALERT', 'SIGN IN ANOMALY. Same user, new IP <span class="ip">94.156.65.12</span> (BG), new UA, 41 seconds after last sign in.'],
+        ['ALERT', 'Identity Protection: <b>atypicalTravel</b>. Risk: <b>HIGH</b>.'],
+        ['ALERT', 'Defender XDR: <b>Suspicious sign in followed by mailbox access</b>. Incident #INC-22841 created.'],
+        ['INFO', 'MailItemsAccessed event: 47 items read in 12 seconds. Programmatic pattern detected.'],
+      ],
+    },
+    {
+      name: 'Persist',
+      atk: [
+        ['EXEC', 'Creating inbox rule via OWA: name "..." (three dots, hidden).'],
+        ['EXEC', 'Rule: <code>if subject contains "wire", "invoice", "fraud", "phish" → mark read + move to RSS Feeds</code>.'],
+        ['EXEC', 'Forwarding rule: BCC <code>archive.contoso@gmail.com</code> on all outbound.'],
+        ['EXEC', 'Granting consent to OAuth app <code>"PDF Helper"</code> with <code>Mail.ReadWrite, offline_access</code>.'],
+        ['OK',   'Persistence established. Session can be re used for 89 days via refresh token.'],
+      ],
+      def: [
+        ['ALERT', '<b>New-InboxRule</b> audit event. Suspicious name pattern. Target folder: RSS Feeds.'],
+        ['ALERT', 'External forwarding rule detected. To: <code>archive.contoso@gmail.com</code>.'],
+        ['ALERT', 'OAuth consent granted to unverified publisher. App: PDF Helper. Scopes flagged.'],
+        ['OK', 'GSOC analyst paged. Containment playbook executing: revoke sessions, disable user, kill rules.'],
+      ],
+    },
+  ];
+
+  const atkLog = document.getElementById('atk-log');
+  const defLog = document.getElementById('def-log');
+  const phaseEls = document.querySelectorAll('.phase');
+  const statEvents = document.querySelector('#stat-events .stat-value');
+  const statIocs = document.querySelector('#stat-iocs .stat-value');
+  const statAlerts = document.querySelector('#stat-alerts .stat-value');
+  const statMttd = document.querySelector('#stat-mttd .stat-value');
+  const runBtn = document.getElementById('run');
+  const pauseBtn = document.getElementById('pause');
+  const resetBtn = document.getElementById('reset');
+  const speedBtns = document.querySelectorAll('.speed button');
+
+  let speed = 1;
+  let running = false;
+  let paused = false;
+  let counters = { events: 0, iocs: 0, alerts: 0 };
+  let firstReplayTime = null;
+  let firstAlertTime = null;
+  let abortController = null;
+
+  speedBtns.forEach(b => {
+    b.addEventListener('click', () => {
+      speedBtns.forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      speed = parseFloat(b.dataset.s);
+    });
+  });
+
+  function nowStamp() {
+    const d = new Date();
+    return d.toTimeString().slice(0, 8);
+  }
+
+  function appendLog(panel, tag, msg) {
+    const el = document.createElement('div');
+    el.className = 'log';
+    el.innerHTML = `<span class="log-time">${nowStamp()}</span><span class="log-msg"><span class="tag ${tag.toLowerCase()}">${tag}</span>${msg}</span>`;
+    panel.appendChild(el);
+    panel.scrollTop = panel.scrollHeight;
+    return el;
+  }
+
+  function updateCounters(tag, side) {
+    counters.events++;
+    statEvents.textContent = counters.events;
+    if (msg => msg) {} // noop
+    if (tag === 'ALERT') {
+      counters.alerts++;
+      statAlerts.textContent = counters.alerts;
+      if (!firstAlertTime) firstAlertTime = Date.now();
+    }
+    if (tag === 'WARN' || tag === 'RECV' || tag === 'EXEC' && side === 'atk') {
+      // approximate IoC counter
+    }
+  }
+
+  function bumpIocs(amount) {
+    counters.iocs += amount;
+    statIocs.textContent = counters.iocs;
+  }
+
+  function delay(ms) {
+    return new Promise((res, rej) => {
+      const id = setTimeout(res, ms / speed);
+      if (abortController) {
+        abortController.signal.addEventListener('abort', () => {
+          clearTimeout(id);
+          rej(new Error('aborted'));
+        });
+      }
+    });
+  }
+
+  async function waitWhilePaused() {
+    while (paused) await new Promise(r => setTimeout(r, 100));
+  }
+
+  async function run() {
+    if (running) return;
+    running = true;
+    runBtn.disabled = true;
+    pauseBtn.disabled = false;
+    resetBtn.disabled = false;
+    abortController = new AbortController();
+
+    try {
+      for (let p = 0; p < phases.length; p++) {
+        phaseEls.forEach((el, i) => {
+          el.classList.remove('active', 'done');
+          if (i < p) el.classList.add('done');
+          if (i === p) el.classList.add('active');
+        });
+
+        const phase = phases[p];
+        const maxLen = Math.max(phase.atk.length, phase.def.length);
+
+        for (let i = 0; i < maxLen; i++) {
+          await waitWhilePaused();
+          if (phase.atk[i]) {
+            const [tag, msg] = phase.atk[i];
+            appendLog(atkLog, tag, msg);
+            updateCounters(tag, 'atk');
+            if (tag === 'RECV' || tag === 'EXEC') bumpIocs(1);
+            document.getElementById('stat-events').classList.add('active');
+            setTimeout(() => document.getElementById('stat-events').classList.remove('active'), 400);
+          }
+          await delay(450);
+          if (phase.def[i]) {
+            const [tag, msg] = phase.def[i];
+            appendLog(defLog, tag, msg);
+            if (tag === 'ALERT') {
+              counters.alerts++;
+              statAlerts.textContent = counters.alerts;
+              if (!firstAlertTime && firstReplayTime) {
+                firstAlertTime = Date.now();
+                const dt = ((firstAlertTime - firstReplayTime) / 1000 / speed).toFixed(1);
+                statMttd.textContent = dt + 's';
+              }
+              document.getElementById('stat-alerts').classList.add('active');
+              setTimeout(() => document.getElementById('stat-alerts').classList.remove('active'), 400);
+            }
+            counters.events++;
+            statEvents.textContent = counters.events;
+          }
+          await delay(550);
+        }
+
+        if (phase.name === 'Token Theft') firstReplayTime = Date.now();
+        await delay(600);
+      }
+
+      phaseEls.forEach(el => el.classList.remove('active'));
+      phaseEls.forEach(el => el.classList.add('done'));
+      appendLog(defLog, 'OK', '<b>Incident contained.</b> 4m12s end to end. Lessons learned: enforce token binding, block legacy auth, require phishing resistant MFA.');
+      runBtn.disabled = false;
+      pauseBtn.disabled = true;
+      runBtn.textContent = '▶ Run Again';
+    } catch (e) {
+      // aborted
+    }
+    running = false;
+  }
+
+  function reset() {
+    if (abortController) abortController.abort();
+    running = false; paused = false;
+    counters = { events: 0, iocs: 0, alerts: 0 };
+    firstReplayTime = null; firstAlertTime = null;
+    statEvents.textContent = '0';
+    statIocs.textContent = '0';
+    statAlerts.textContent = '0';
+    statMttd.textContent = '--';
+    atkLog.innerHTML = '<div class="log"><span class="log-time">--:--:--</span><span class="log-msg"><span class="tag info">IDLE</span>Awaiting operator. Click Run Simulation to begin.</span></div>';
+    defLog.innerHTML = '<div class="log"><span class="log-time">--:--:--</span><span class="log-msg"><span class="tag info">READY</span>SIEM connected. Sentinel + MDE + Defender for O365 streaming.</span></div>';
+    phaseEls.forEach(el => { el.classList.remove('active', 'done'); });
+    runBtn.disabled = false;
+    pauseBtn.disabled = true;
+    pauseBtn.textContent = '⏸ Pause';
+    runBtn.textContent = '▶ Run Simulation';
+  }
+
+  runBtn.addEventListener('click', run);
+  resetBtn.addEventListener('click', reset);
+  pauseBtn.addEventListener('click', () => {
+    paused = !paused;
+    pauseBtn.textContent = paused ? '▶ Resume' : '⏸ Pause';
+  });
+</script>
+</body>
+</html>

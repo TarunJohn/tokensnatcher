@@ -1,0 +1,46 @@
+// ============================================================================
+// TokenSnatcher // Detection 03
+// Session reuse from new IP with same session ID
+// ----------------------------------------------------------------------------
+// The smoking gun for AiTM. When an attacker replays a stolen ESTSAUTH
+// cookie, the Entra ID SessionId stays the same but the source IP changes.
+// Legitimate users do not normally hop IPs mid session. This detection
+// catches the replay window directly.
+//
+// MITRE: T1539 (Steal Web Session Cookie), T1557 (AiTM)
+// Phase: Replay
+// Source: AADNonInteractiveUserSignInLogs + SigninLogs
+// FP rate: LOW. Roaming mobile users on cellular can trigger, tune by ISP.
+// ============================================================================
+
+let lookback = 24h;
+union SigninLogs, AADNonInteractiveUserSignInLogs
+| where TimeGenerated > ago(lookback)
+| where ResultType == 0
+| where isnotempty(SessionLifetimePolicies) or isnotempty(SessionId)
+| extend SessionIdExtracted = coalesce(tostring(SessionId), tostring(parse_json(AuthenticationProcessingDetails)[0].value))
+| where isnotempty(SessionIdExtracted)
+| summarize
+    IPs           = make_set(IPAddress, 50),
+    Cities        = make_set(tostring(LocationDetails.city), 50),
+    Countries     = make_set(tostring(LocationDetails.countryOrRegion), 20),
+    UserAgents    = make_set(UserAgent, 20),
+    FirstSeen     = min(TimeGenerated),
+    LastSeen      = max(TimeGenerated),
+    EventCount    = count()
+    by UserPrincipalName, SessionIdExtracted
+| where array_length(IPs) > 1
+| where array_length(Countries) > 1
+| extend SessionDurationMin = datetime_diff('minute', LastSeen, FirstSeen)
+| project
+    UserPrincipalName,
+    SessionId = SessionIdExtracted,
+    FirstSeen,
+    LastSeen,
+    SessionDurationMin,
+    UniqueIPs = array_length(IPs),
+    IPs,
+    Countries,
+    UserAgents,
+    EventCount
+| order by LastSeen desc

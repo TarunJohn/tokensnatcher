@@ -1,0 +1,36 @@
+// ============================================================================
+// TokenSnatcher // Detection 01
+// Sign in from anonymizing proxy or known AiTM infrastructure
+// ----------------------------------------------------------------------------
+// AiTM operators often run their reverse proxy on bulletproof hosting,
+// VPS providers (DigitalOcean, Linode, Vultr, Hetzner), or Tor exit nodes.
+// Entra ID enriches sign in logs with a RiskEventTypes_V2 field that
+// includes "anonymizedIPAddress" for known anonymizing services.
+//
+// MITRE: T1090.003 (Multi hop Proxy), T1557 (AiTM)
+// Phase: Relay
+// Source: SigninLogs (Entra ID)
+// FP rate: LOW. Legitimate VPN users will trigger, allowlist corp VPN egress.
+// ============================================================================
+
+let corp_vpn_ranges = dynamic([]);  // add your corporate VPN egress CIDRs
+SigninLogs
+| where TimeGenerated > ago(24h)
+| where ResultType in (0, 50140)  // success or interrupted (MFA challenge)
+| extend RiskEvents = tostring(RiskEventTypes_V2)
+| where RiskEvents has_any ("anonymizedIPAddress", "anonymousIPAddress", "maliciousIPAddress")
+   or RiskState in ("atRisk", "confirmedCompromised")
+| where not(ipv4_is_in_any_range(IPAddress, corp_vpn_ranges))
+| project
+    TimeGenerated,
+    UserPrincipalName,
+    IPAddress,
+    Country = tostring(LocationDetails.countryOrRegion),
+    City    = tostring(LocationDetails.city),
+    AppDisplayName,
+    UserAgent,
+    RiskEvents,
+    RiskState,
+    RiskLevelAggregated,
+    ConditionalAccessStatus
+| order by TimeGenerated desc

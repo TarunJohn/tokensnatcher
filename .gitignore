@@ -1,0 +1,44 @@
+# IR run outputs
+ir-report-*.json
+*.log
+*.tmp
+
+# OS noise
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+
+# Editor / IDE
+.vscode/
+.idea/
+*.code-workspace
+*.sublime-*
+
+# Local secrets and tenant artifacts (should never be committed)
+.env
+.env.*
+*.pfx
+*.key
+*.pem
+secrets.json
+tenant.config.local.json
+*credentials*
+*tokens*
+
+# PowerShell module download cache
+PSGallery/
+.psframework/
+
+# Local detection tuning that should not be public
+detections/**/local-*.kql
+detections/**/*-tuned-internal.*
+
+# Test output
+test-results/
+coverage/
+
+# Archive artifacts
+*.zip
+*.tar.gz

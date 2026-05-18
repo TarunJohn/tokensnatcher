@@ -1,0 +1,46 @@
+###############################################################################
+# TokenSnatcher // Detection 11
+# Splunk SPL: AiTM session anomaly with mailbox correlation
+# ---------------------------------------------------------------------------
+# Splunk equivalent of the Sentinel risky_signin_mailbox_correlation KQL.
+# Assumes Microsoft 365 Add-on for Splunk is installed and ingesting Entra ID
+# sign in logs and Office 365 management activity.
+#
+# Index assumptions:
+#   index=o365  sourcetype=o365:management:activity
+#   index=azure sourcetype=azure:aad:signin
+###############################################################################
+
+(index=azure sourcetype="azure:aad:signin" 
+    properties.status.errorCode=0
+    (properties.riskLevelAggregated IN ("high","medium")
+     OR properties.riskState IN ("atRisk","confirmedCompromised")
+     OR properties.riskEventTypes_v2{}="anonymizedIPAddress"
+     OR properties.riskEventTypes_v2{}="atypicalTravel"
+     OR properties.riskEventTypes_v2{}="unfamiliarFeatures"))
+
+| rename properties.userPrincipalName AS user
+| rename properties.ipAddress AS signin_ip
+| rename properties.location.countryOrRegion AS signin_country
+| rename properties.riskLevelAggregated AS risk_level
+| rename properties.userAgent AS user_agent
+| eval signin_time=_time
+
+| join type=inner user max=0 [
+    search index=o365 sourcetype="o365:management:activity"
+        Workload=Exchange
+        (Operation="MailItemsAccessed" 
+         OR Operation="New-InboxRule" 
+         OR Operation="Set-InboxRule"
+         OR Operation="UpdateInboxRules"
+         OR Operation="MoveToDeletedItems")
+    | rename UserId AS user
+    | rename ClientIP AS activity_ip
+    | eval activity_time=_time
+]
+
+| eval seconds_after_signin = activity_time - signin_time
+| where seconds_after_signin >= 0 AND seconds_after_signin <= 600
+| sort - signin_time
+| table signin_time, user, signin_ip, signin_country, risk_level, user_agent, activity_time, seconds_after_signin, Operation, activity_ip
+| eval severity="CRITICAL"

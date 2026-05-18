@@ -1,0 +1,41 @@
+// ============================================================================
+// TokenSnatcher // Detection 04
+// Suspicious user agent on successful sign in
+// ----------------------------------------------------------------------------
+// AiTM operators replay stolen cookies with headless Chromium, Puppeteer,
+// curl, python-requests, and other automation tooling. A successful sign
+// in from a non browser UA is highly suspicious. Legitimate clients
+// (Outlook, Teams, OneDrive) have well known UA strings.
+//
+// MITRE: T1557 (AiTM), T1078.004 (Cloud Accounts)
+// Phase: Replay
+// Source: SigninLogs + AADNonInteractiveUserSignInLogs
+// FP rate: MEDIUM. Many corporate scripts use Graph SDK. Allowlist them.
+// ============================================================================
+
+let suspicious_ua_patterns = dynamic([
+    "python-requests", "python/", "curl/", "wget/", "Go-http-client",
+    "HeadlessChrome", "PhantomJS", "Puppeteer", "Playwright",
+    "ruby", "okhttp", "Java/", "axios", "node-fetch", "PowerShell/",
+    "Apache-HttpClient", "WinHTTP", "libwww-perl"
+]);
+let trusted_apps = dynamic([
+    "Office365 Shell WCSS-Client", "Microsoft Teams", "Outlook Mobile",
+    "OneDrive SyncEngine", "Microsoft Authentication Broker"
+]);
+union SigninLogs, AADNonInteractiveUserSignInLogs
+| where TimeGenerated > ago(24h)
+| where ResultType == 0
+| where isnotempty(UserAgent)
+| where UserAgent has_any (suspicious_ua_patterns)
+| where not(AppDisplayName in (trusted_apps))
+| project
+    TimeGenerated,
+    UserPrincipalName,
+    IPAddress,
+    UserAgent,
+    AppDisplayName,
+    ClientAppUsed,
+    Country = tostring(LocationDetails.countryOrRegion),
+    SourceLogType = Type
+| order by TimeGenerated desc

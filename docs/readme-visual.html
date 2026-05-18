@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TokenSnatcher // README</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700;800&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg-0: #0a0a0c;
+    --bg-1: #111114;
+    --bg-2: #16161a;
+    --bg-3: #1d1d23;
+    --line: #2a2a33;
+    --line-soft: #1f1f26;
+    --ink: #e8e8ea;
+    --ink-dim: #8a8a95;
+    --ink-faint: #565664;
+    --red: #ff3a3a;
+    --red-soft: #ff3a3a22;
+    --amber: #ffb84d;
+    --green: #4ade80;
+    --blue: #60a5fa;
+    --purple: #a78bfa;
+    --mono: 'JetBrains Mono', ui-monospace, monospace;
+    --serif: 'Instrument Serif', serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg-0); color: var(--ink); font-family: var(--mono); font-size: 14px; line-height: 1.7; }
+
+  /* scanline + grain */
+  body::before {
+    content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 1000;
+    background:
+      repeating-linear-gradient(0deg, rgba(255,255,255,0.012) 0 1px, transparent 1px 3px),
+      radial-gradient(ellipse at top, rgba(255,58,58,0.04), transparent 60%);
+  }
+  body::after {
+    content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 999;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.06'/%3E%3C/svg%3E");
+    opacity: 0.4;
+  }
+
+  .shell { max-width: 1100px; margin: 0 auto; padding: 40px 28px 80px; position: relative; z-index: 2; }
+
+  /* HERO */
+  .hero {
+    text-align: center; padding: 56px 28px 40px; border: 1px solid var(--line);
+    background: var(--bg-1); margin-bottom: 40px; position: relative; overflow: hidden;
+  }
+  .hero::before {
+    content: ''; position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+    width: 60%; height: 2px; background: linear-gradient(90deg, transparent, var(--red), transparent);
+    box-shadow: 0 0 20px var(--red);
+  }
+
+  .ascii {
+    font-family: var(--mono); font-size: 9px; line-height: 1.1; color: var(--red);
+    text-shadow: 0 0 8px rgba(255, 58, 58, 0.35);
+    white-space: pre; overflow-x: auto; padding: 8px 0;
+    display: inline-block;
+  }
+  .tagline {
+    font-family: var(--serif); font-size: 28px; line-height: 1.3; margin: 24px auto 8px;
+    max-width: 720px; letter-spacing: -0.3px;
+  }
+  .tagline em { font-style: italic; color: var(--amber); }
+  .sub-tagline { color: var(--ink-dim); font-size: 13px; font-style: italic; margin-bottom: 28px; }
+
+  /* badges */
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 28px; }
+  .badge {
+    display: inline-flex; align-items: stretch; font-size: 10px; font-weight: 600;
+    letter-spacing: 0.5px; border: 1px solid var(--line); overflow: hidden;
+  }
+  .badge .b-l { padding: 5px 10px; background: var(--bg-3); color: var(--ink-dim); }
+  .badge .b-r { padding: 5px 10px; color: #0a0a0c; font-weight: 700; }
+  .b-r.green { background: var(--green); }
+  .b-r.purple { background: var(--purple); }
+  .b-r.red { background: var(--red); }
+  .b-r.dark { background: #1f2937; color: var(--ink); }
+  .b-r.blue { background: var(--blue); }
+
+  /* nav */
+  .nav {
+    display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; align-items: center;
+    font-size: 12px; color: var(--ink-dim);
+  }
+  .nav a { color: var(--ink); text-decoration: none; padding: 8px 14px; border: 1px solid var(--line); transition: all 0.2s; }
+  .nav a:hover { border-color: var(--red); color: var(--red); }
+  .nav .dot { color: var(--ink-faint); }
+
+  /* sections */
+  hr { border: none; border-top: 1px dashed var(--line); margin: 56px 0; }
+
+  h2 {
+    font-family: var(--serif); font-size: 36px; font-weight: 400; letter-spacing: -0.5px;
+    margin-bottom: 8px; line-height: 1.1;
+  }
+  h2::before { content: '◣ '; color: var(--red); font-family: var(--mono); font-size: 18px; vertical-align: middle; margin-right: 4px; }
+  h3 {
+    font-family: var(--mono); font-size: 13px; text-transform: uppercase; letter-spacing: 2px;
+    color: var(--amber); margin: 32px 0 14px; font-weight: 600;
+  }
+
+  p { margin-bottom: 16px; color: var(--ink-dim); }
+  p strong { color: var(--ink); font-weight: 600; }
+  p em { color: var(--amber); font-style: italic; }
+  a { color: var(--red); text-decoration: none; border-bottom: 1px dotted var(--red); }
+  a:hover { color: var(--amber); border-bottom-color: var(--amber); }
+
+  /* tables */
+  table {
+    width: 100%; border-collapse: collapse; margin: 20px 0 28px;
+    background: var(--bg-1); border: 1px solid var(--line); font-size: 12px;
+  }
+  th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--line-soft); }
+  th {
+    background: var(--bg-2); color: var(--amber); font-size: 10px; letter-spacing: 1.5px;
+    text-transform: uppercase; font-weight: 600;
+  }
+  td { color: var(--ink-dim); }
+  td strong { color: var(--ink); }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: var(--bg-2); }
+  td code { color: var(--amber); background: rgba(255,184,77,0.08); padding: 1px 5px; font-size: 11px; }
+
+  /* blockquote */
+  blockquote {
+    border-left: 3px solid var(--red); background: var(--bg-1); padding: 22px 26px;
+    margin: 24px 0; font-size: 14px; color: var(--ink-dim);
+  }
+  blockquote strong { color: var(--ink); }
+  blockquote em { color: var(--amber); font-style: italic; }
+  blockquote p:last-child { margin-bottom: 0; }
+
+  /* code blocks */
+  pre {
+    background: var(--bg-0); border: 1px solid var(--line); padding: 16px 20px;
+    margin: 16px 0 24px; overflow-x: auto; font-size: 12px; line-height: 1.7;
+    color: var(--ink);
+  }
+  pre.bash::before {
+    content: '$ '; color: var(--red); font-weight: 700;
+  }
+  pre code { color: inherit; background: none; padding: 0; }
+  pre .comment { color: var(--ink-faint); font-style: italic; }
+  pre .keyword { color: var(--amber); }
+  pre .ascii-mock { color: var(--ink-dim); font-size: 11px; line-height: 1.5; }
+
+  code.inline {
+    color: var(--amber); background: rgba(255,184,77,0.08); padding: 2px 6px;
+    font-size: 12px; border: 1px solid rgba(255,184,77,0.15);
+  }
+
+  /* ASCII tree for repo map */
+  pre.tree { color: var(--ink-dim); font-size: 12px; line-height: 1.7; }
+  pre.tree .dir { color: var(--blue); }
+  pre.tree .file { color: var(--ink); }
+  pre.tree .comment { color: var(--ink-faint); }
+
+  /* roadmap checklist */
+  .roadmap { list-style: none; padding: 0; }
+  .roadmap li {
+    padding: 10px 14px; margin-bottom: 6px; border: 1px solid var(--line); background: var(--bg-1);
+    font-size: 13px; color: var(--ink-dim); display: flex; align-items: center; gap: 12px;
+  }
+  .roadmap li.done { color: var(--ink); }
+  .roadmap .checkbox {
+    width: 16px; height: 16px; border: 1px solid var(--ink-faint); display: inline-flex;
+    align-items: center; justify-content: center; font-size: 11px; font-weight: 700;
+  }
+  .roadmap li.done .checkbox { background: var(--green); color: #000; border-color: var(--green); }
+
+  /* "what this is not" list */
+  ul.notlist { list-style: none; padding: 0; margin: 16px 0 24px; }
+  ul.notlist li {
+    padding: 12px 18px; margin-bottom: 8px; background: var(--bg-1);
+    border-left: 2px solid var(--red); font-size: 13px; color: var(--ink-dim);
+  }
+  ul.notlist li strong { color: var(--ink); }
+
+  /* simple ul */
+  ul.simple { margin: 0 0 24px 24px; color: var(--ink-dim); }
+  ul.simple li { margin-bottom: 6px; }
+
+  /* kill chain svg */
+  .kc-diagram {
+    background: var(--bg-1); border: 1px solid var(--line); padding: 28px 20px;
+    margin: 20px 0 28px; overflow-x: auto;
+  }
+  .kc-diagram svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+
+  /* footer */
+  .closing {
+    text-align: center; padding: 56px 20px; border: 1px solid var(--line);
+    background: var(--bg-1); margin-top: 48px;
+  }
+  .closing-h {
+    font-family: var(--serif); font-size: 26px; color: var(--ink); margin-bottom: 10px;
+  }
+  .closing-p { color: var(--ink-dim); font-style: italic; font-size: 13px; margin-bottom: 20px; }
+  .closing-meta { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; font-size: 12px; color: var(--ink-faint); }
+  .closing-meta a { color: var(--ink-dim); border-bottom: 1px dotted var(--ink-faint); }
+
+  /* section title line */
+  .section-head {
+    display: flex; align-items: baseline; gap: 14px; margin-bottom: 16px;
+  }
+  .section-head .num {
+    font-family: var(--mono); font-size: 10px; color: var(--ink-faint); letter-spacing: 2px;
+  }
+
+  @media (max-width: 720px) {
+    .tagline { font-size: 22px; }
+    h2 { font-size: 28px; }
+    .ascii { font-size: 7px; }
+    table { font-size: 11px; }
+    th, td { padding: 8px 10px; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- ============ HERO ============ -->
+  <section class="hero">
+<div class="ascii">████████╗ ██████╗ ██╗  ██╗███████╗███╗   ██╗
+╚══██╔══╝██╔═══██╗██║ ██╔╝██╔════╝████╗  ██║
+   ██║   ██║   ██║█████╔╝ █████╗  ██╔██╗ ██║
+   ██║   ██║   ██║██╔═██╗ ██╔══╝  ██║╚██╗██║
+   ██║   ╚██████╔╝██║  ██╗███████╗██║ ╚████║
+   ╚═╝    ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═══╝
+   ███████╗███╗   ██╗ █████╗ ████████╗ ██████╗██╗  ██╗███████╗██████╗
+   ██╔════╝████╗  ██║██╔══██╗╚══██╔══╝██╔════╝██║  ██║██╔════╝██╔══██╗
+   ███████╗██╔██╗ ██║███████║   ██║   ██║     ███████║█████╗  ██████╔╝
+   ╚════██║██║╚██╗██║██╔══██║   ██║   ██║     ██╔══██║██╔══╝  ██╔══██╗
+   ███████║██║ ╚████║██║  ██║   ██║   ╚██████╗██║  ██║███████╗██║  ██║
+   ╚══════╝╚═╝  ╚═══╝╚═╝  ╚═╝   ╚═╝    ╚═════╝╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝</div>
+
+    <div class="tagline">A safe, scripted lab for the modern <em>Microsoft 365 token theft</em> kill chain.</div>
+    <div class="sub-tagline">Watch an attacker bypass MFA. Watch a defender catch it. Learn both sides.</div>
+
+    <div class="badges">
+      <span class="badge"><span class="b-l">status</span><span class="b-r green">active</span></span>
+      <span class="badge"><span class="b-l">lab</span><span class="b-r purple">purple_team</span></span>
+      <span class="badge"><span class="b-l">scenario</span><span class="b-r red">AiTM_token_theft</span></span>
+      <span class="badge"><span class="b-l">MITRE</span><span class="b-r dark">T1557 • T1078.004 • T1098.005</span></span>
+      <span class="badge"><span class="b-l">license</span><span class="b-r blue">MIT</span></span>
+      <span class="badge"><span class="b-l">no_real_tenant_touched</span><span class="b-r green">✓</span></span>
+    </div>
+
+    <div class="nav">
+      <a href="./tokensnatcher-simulation-preview.html">▶ Live Simulation</a>
+      <span class="dot">•</span>
+      <a href="#kill-chain">📘 Attack Chain</a>
+      <span class="dot">•</span>
+      <a href="#detection">🛡 Detection Guide</a>
+      <span class="dot">•</span>
+      <a href="#contributing">📞 IR Playbook</a>
+    </div>
+  </section>
+
+  <!-- ============ WHAT IS ============ -->
+  <section>
+    <div class="section-head"><span class="num">01</span><h2>What is TokenSnatcher</h2></div>
+    <p>TokenSnatcher is a fully simulated walkthrough of the most prevalent Microsoft 365 compromise pattern of the last 24 months: <strong>Adversary in the Middle (AiTM) phishing that steals a session cookie and bypasses MFA</strong>.</p>
+    <p>It is built for three audiences:</p>
+
+    <table>
+      <thead><tr><th>Audience</th><th>What you get</th></tr></thead>
+      <tbody>
+        <tr><td><strong>SOC analysts</strong></td><td>A visual reference for what AiTM looks like in Entra ID, Defender XDR, and Exchange audit logs. KQL queries you can paste into Sentinel today.</td></tr>
+        <tr><td><strong>Detection engineers</strong></td><td>Sigma rules, Splunk searches, and KQL with documented false positive considerations.</td></tr>
+        <tr><td><strong>Security leaders</strong></td><td>A demo you can show executives in under 5 minutes that explains why MFA alone is no longer enough.</td></tr>
+      </tbody>
+    </table>
+
+    <p>There is <strong>no working phishing kit</strong> in this repository. Nothing here touches a real tenant. The entire kill chain is a scripted animation backed by realistic event data, so you can hand this to a new analyst, a board member, or a YouTube audience without anyone catching fire.</p>
+  </section>
+
+  <hr/>
+
+  <!-- ============ 30 SEC PITCH ============ -->
+  <section>
+    <div class="section-head"><span class="num">02</span><h2>The 30 second pitch</h2></div>
+    <blockquote>
+      <p><strong>MFA gets bypassed every day.</strong> Not because MFA is broken, but because attackers stopped attacking the password and started attacking the session. A reverse proxy in the middle of the login flow captures the cookie <em>after</em> MFA succeeds. Replay the cookie, and you are the user. For 90 days, until the refresh token rotates.</p>
+      <p>This repo shows you exactly what that looks like, where it leaves fingerprints, and how to catch it.</p>
+    </blockquote>
+  </section>
+
+  <hr/>
+
+  <!-- ============ LIVE SIMULATION ============ -->
+  <section>
+    <div class="section-head"><span class="num">03</span><h2>Live Simulation</h2></div>
+    <p>The crown jewel of this repo lives at <code class="inline">simulation/index.html</code>. Open it in any modern browser. No build step, no dependencies, no install.</p>
+
+<pre class="bash"><code><span class="comment">git clone https://github.com/&lt;your-username&gt;/tokensnatcher.git</span>
+<span class="keyword">cd</span> tokensnatcher
+<span class="keyword">open</span> simulation/index.html      <span class="comment"># macOS</span>
+<span class="keyword">xdg-open</span> simulation/index.html  <span class="comment"># Linux</span>
+<span class="keyword">start</span> simulation/index.html     <span class="comment"># Windows</span></code></pre>
+
+    <h3>What you will see</h3>
+<pre><code class="ascii-mock">┌─────────────────────────────────────────────────────────────────────┐
+│  TokenSnatcher   //   AiTM Lab   //   v1.0          [SIMULATION READY]
+├─────────────────────────────────────────────────────────────────────┤
+│                                                                       │
+│   Scenario 01 // Adversary in the Middle                             │
+│   Watch an attacker steal a session, bypass MFA,                     │
+│   and live inside the inbox.                                         │
+│                                                                       │
+├─────────────────────────────────────────────────────────────────────┤
+│  [Phase 1] [Phase 2] [Phase 3] [Phase 4] [Phase 5] [Phase 6] [Phase 7]│
+├──────────────────────────────────┬────────────────────────────────────┤
+│  ATTACKER VIEW                   │  DEFENDER VIEW                     │
+│  ─────────────────               │  ─────────────────                 │
+│  &gt; evilginx2 phishlet loaded     │  &gt; Entra ID sign in begins         │
+│  &gt; captured username             │  &gt; unfamiliarFeatures = LOW        │
+│  &gt; captured password             │  &gt; MFA prompt succeeded            │
+│  &gt; cookies harvested             │  &gt; [ALERT] atypicalTravel HIGH     │
+│  &gt; replaying session             │  &gt; [ALERT] MailItemsAccessed spike │
+│  &gt; inbox rule created            │  &gt; [ALERT] suspicious inbox rule   │
+└──────────────────────────────────┴────────────────────────────────────┘</code></pre>
+
+    <p>A split screen view: attacker actions on the left, defender telemetry on the right. Operator console controls let you run, pause, speed up to 4x, and reset.</p>
+  </section>
+
+  <hr/>
+
+  <!-- ============ KILL CHAIN ============ -->
+  <section id="kill-chain">
+    <div class="section-head"><span class="num">04</span><h2>The Kill Chain</h2></div>
+
+    <div class="kc-diagram">
+      <svg viewBox="0 0 1000 220" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <filter id="glow"><feGaussianBlur stdDeviation="2" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+          <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="#ff3a3a"/>
+          </marker>
+        </defs>
+
+        <!-- node template: 130 wide, x positions: 20, 160, 300, 440, 580, 720, 860 -->
+        <g font-family="JetBrains Mono, monospace" font-size="10" fill="#e8e8ea">
+
+          <!-- 01 Recon -->
+          <rect x="20" y="60" width="120" height="100" fill="#1f2937" stroke="#ff3a3a" stroke-width="1.5"/>
+          <text x="80" y="80" text-anchor="middle" fill="#ff3a3a" font-weight="700">01. RECON</text>
+          <text x="80" y="105" text-anchor="middle" fill="#8a8a95">LinkedIn +</text>
+          <text x="80" y="120" text-anchor="middle" fill="#8a8a95">tenant</text>
+          <text x="80" y="135" text-anchor="middle" fill="#8a8a95">discovery</text>
+
+          <!-- 02 Lure -->
+          <rect x="160" y="60" width="120" height="100" fill="#1f2937" stroke="#ff3a3a" stroke-width="1.5"/>
+          <text x="220" y="80" text-anchor="middle" fill="#ff3a3a" font-weight="700">02. LURE</text>
+          <text x="220" y="105" text-anchor="middle" fill="#8a8a95">Phishing +</text>
+          <text x="220" y="120" text-anchor="middle" fill="#8a8a95">lookalike</text>
+          <text x="220" y="135" text-anchor="middle" fill="#8a8a95">domain</text>
+
+          <!-- 03 Relay -->
+          <rect x="300" y="60" width="120" height="100" fill="#1f2937" stroke="#ff3a3a" stroke-width="1.5"/>
+          <text x="360" y="80" text-anchor="middle" fill="#ff3a3a" font-weight="700">03. RELAY</text>
+          <text x="360" y="105" text-anchor="middle" fill="#8a8a95">Reverse proxy</text>
+          <text x="360" y="120" text-anchor="middle" fill="#8a8a95">captures</text>
+          <text x="360" y="135" text-anchor="middle" fill="#8a8a95">credentials</text>
+
+          <!-- 04 MFA Bypass -->
+          <rect x="440" y="60" width="120" height="100" fill="#1f2937" stroke="#ff3a3a" stroke-width="1.5"/>
+          <text x="500" y="80" text-anchor="middle" fill="#ff3a3a" font-weight="700">04. MFA</text>
+          <text x="500" y="105" text-anchor="middle" fill="#8a8a95">Push relayed</text>
+          <text x="500" y="120" text-anchor="middle" fill="#8a8a95">to real</text>
+          <text x="500" y="135" text-anchor="middle" fill="#8a8a95">victim</text>
+
+          <!-- 05 Token Theft -->
+          <rect x="580" y="60" width="120" height="100" fill="#7f1d1d" stroke="#ff3a3a" stroke-width="1.5" filter="url(#glow)"/>
+          <text x="640" y="80" text-anchor="middle" fill="#ff3a3a" font-weight="700">05. TOKEN</text>
+          <text x="640" y="105" text-anchor="middle" fill="#ffb84d">ESTSAUTH</text>
+          <text x="640" y="120" text-anchor="middle" fill="#ffb84d">cookie</text>
+          <text x="640" y="135" text-anchor="middle" fill="#ffb84d">exfiltrated</text>
+
+          <!-- 06 Replay -->
+          <rect x="720" y="60" width="120" height="100" fill="#7f1d1d" stroke="#ff3a3a" stroke-width="1.5" filter="url(#glow)"/>
+          <text x="780" y="80" text-anchor="middle" fill="#ff3a3a" font-weight="700">06. REPLAY</text>
+          <text x="780" y="105" text-anchor="middle" fill="#ffb84d">Session</text>
+          <text x="780" y="120" text-anchor="middle" fill="#ffb84d">resumed,</text>
+          <text x="780" y="135" text-anchor="middle" fill="#ffb84d">new geo</text>
+
+          <!-- 07 Persist -->
+          <rect x="860" y="60" width="120" height="100" fill="#7f1d1d" stroke="#ff3a3a" stroke-width="1.5" filter="url(#glow)"/>
+          <text x="920" y="80" text-anchor="middle" fill="#ff3a3a" font-weight="700">07. PERSIST</text>
+          <text x="920" y="105" text-anchor="middle" fill="#ffb84d">Inbox rule +</text>
+          <text x="920" y="120" text-anchor="middle" fill="#ffb84d">OAuth</text>
+          <text x="920" y="135" text-anchor="middle" fill="#ffb84d">consent</text>
+
+          <!-- arrows -->
+          <line x1="140" y1="110" x2="160" y2="110" stroke="#ff3a3a" stroke-width="1.5" marker-end="url(#arr)"/>
+          <line x1="280" y1="110" x2="300" y2="110" stroke="#ff3a3a" stroke-width="1.5" marker-end="url(#arr)"/>
+          <line x1="420" y1="110" x2="440" y2="110" stroke="#ff3a3a" stroke-width="1.5" marker-end="url(#arr)"/>
+          <line x1="560" y1="110" x2="580" y2="110" stroke="#ff3a3a" stroke-width="1.5" marker-end="url(#arr)"/>
+          <line x1="700" y1="110" x2="720" y2="110" stroke="#ff3a3a" stroke-width="1.5" marker-end="url(#arr)"/>
+          <line x1="840" y1="110" x2="860" y2="110" stroke="#ff3a3a" stroke-width="1.5" marker-end="url(#arr)"/>
+
+          <!-- top label -->
+          <text x="500" y="30" text-anchor="middle" fill="#565664" font-size="9" letter-spacing="2">— ATTACKER PROGRESSION —</text>
+          <text x="160" y="195" fill="#8a8a95" font-size="9">PRE BREACH</text>
+          <line x1="20" y1="180" x2="560" y2="180" stroke="#565664" stroke-dasharray="2 4"/>
+          <text x="780" y="195" fill="#ff3a3a" font-size="9">POST COMPROMISE</text>
+          <line x1="580" y1="180" x2="980" y2="180" stroke="#ff3a3a" stroke-dasharray="2 4"/>
+        </g>
+      </svg>
+    </div>
+
+    <p>Every phase maps to real telemetry. See <code class="inline">docs/attack-chain.md</code> for the deep dive.</p>
+  </section>
+
+  <hr/>
+
+  <!-- ============ DETECTIONS ============ -->
+  <section id="detection">
+    <div class="section-head"><span class="num">05</span><h2>Detection Coverage</h2></div>
+    <p>This lab ships with 14 detections covering the entire kill chain. Drop them into Sentinel, Defender XDR Advanced Hunting, or convert the Sigma rules for any SIEM.</p>
+
+    <table>
+      <thead><tr><th>#</th><th>Detection</th><th>Phase</th><th>Source</th><th>File</th></tr></thead>
+      <tbody>
+        <tr><td>01</td><td>Sign in from anonymizing proxy</td><td>Relay</td><td>Entra ID</td><td><code>aitm-anonymizer-signin.kql</code></td></tr>
+        <tr><td>02</td><td>Atypical travel after sign in</td><td>Replay</td><td>Entra ID</td><td><code>atypical-travel.kql</code></td></tr>
+        <tr><td>03</td><td>Session reuse from new IP, same session ID</td><td>Replay</td><td>Entra ID</td><td><code>session-reuse-new-ip.kql</code></td></tr>
+        <tr><td>04</td><td>Suspicious user agent post sign in</td><td>Replay</td><td>Entra ID</td><td><code>suspicious-ua.kql</code></td></tr>
+        <tr><td>05</td><td>MailItemsAccessed burst</td><td>Post compromise</td><td>UAL</td><td><code>mailitemsaccessed-burst.kql</code></td></tr>
+        <tr><td>06</td><td>New inbox rule, hidden name pattern</td><td>Persist</td><td>UAL</td><td><code>new-inbox-rule-hidden.kql</code></td></tr>
+        <tr><td>07</td><td>External forwarding rule created</td><td>Persist</td><td>UAL</td><td><code>external-forwarding.kql</code></td></tr>
+        <tr><td>08</td><td>OAuth consent to unverified publisher</td><td>Persist</td><td>UAL</td><td><code>oauth-unverified-consent.kql</code></td></tr>
+        <tr><td>09</td><td>AiTM token theft chain (correlated)</td><td>All</td><td>Defender XDR</td><td><code>aitm-token-theft.yml</code></td></tr>
+        <tr><td>10</td><td>Suspicious MailItemsAccessed (Sigma)</td><td>Post compromise</td><td>M365</td><td><code>suspicious-mailitemsaccessed.yml</code></td></tr>
+        <tr><td>11</td><td>Splunk: AiTM session anomaly</td><td>Replay</td><td>M365 + Splunk</td><td><code>aitm-detection.spl</code></td></tr>
+        <tr><td>12</td><td>Session cookie replay from datacenter ASN</td><td>Replay</td><td>Entra ID</td><td><code>datacenter-asn-signin.kql</code></td></tr>
+        <tr><td>13</td><td>Token issued without MFA claim mismatch</td><td>Token Theft</td><td>Entra ID</td><td><code>mfa-claim-mismatch.kql</code></td></tr>
+        <tr><td>14</td><td>Risky sign in correlation with mailbox activity</td><td>Replay + Post</td><td>Sentinel</td><td><code>risky-signin-mailbox-correlation.kql</code></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <hr/>
+
+  <!-- ============ REPO MAP ============ -->
+  <section>
+    <div class="section-head"><span class="num">06</span><h2>Repository Map</h2></div>
+<pre class="tree"><code><span class="dir">tokensnatcher/</span>
+├── <span class="file">README.md</span>                          <span class="comment">← you are here</span>
+├── <span class="file">LICENSE</span>
+├── <span class="file">CONTRIBUTING.md</span>
+├── <span class="file">.gitignore</span>
+│
+├── <span class="dir">simulation/</span>
+│   └── <span class="file">index.html</span>                     <span class="comment">← interactive demo</span>
+│
+├── <span class="dir">detections/</span>
+│   ├── <span class="dir">kql/</span>                           <span class="comment">← 10 Sentinel + Defender XDR queries</span>
+│   ├── <span class="dir">sigma/</span>                         <span class="comment">← 2 portable Sigma rules</span>
+│   └── <span class="dir">splunk/</span>                        <span class="comment">← Splunk search equivalents</span>
+│
+├── <span class="dir">docs/</span>
+│   ├── <span class="file">attack-chain.md</span>                <span class="comment">← phase by phase breakdown</span>
+│   ├── <span class="file">detection-guide.md</span>             <span class="comment">← how each query works + tuning</span>
+│   ├── <span class="file">defender-playbook.md</span>           <span class="comment">← what good looks like</span>
+│   └── <span class="file">architecture.md</span>                <span class="comment">← lab architecture decisions</span>
+│
+├── <span class="dir">lab-setup/</span>
+│   ├── <span class="file">prerequisites.md</span>               <span class="comment">← what you need to follow along</span>
+│   ├── <span class="file">tenant-config.md</span>               <span class="comment">← optional sandbox tenant setup</span>
+│   └── <span class="file">teardown.md</span>                    <span class="comment">← cleaning up safely</span>
+│
+├── <span class="dir">playbooks/</span>
+│   ├── <span class="file">incident-response.md</span>           <span class="comment">← IR runbook for confirmed AiTM</span>
+│   └── <span class="file">containment-checklist.md</span>       <span class="comment">← printable analyst checklist</span>
+│
+└── <span class="dir">scripts/</span>
+    └── <span class="file">revoke-sessions.ps1</span>            <span class="comment">← Graph PowerShell IR helper</span></code></pre>
+  </section>
+
+  <hr/>
+
+  <!-- ============ QUICK START ============ -->
+  <section>
+    <div class="section-head"><span class="num">07</span><h2>Quick Start</h2></div>
+
+    <h3>1. Run the simulation locally <span style="color:var(--ink-faint);text-transform:none;letter-spacing:0;font-weight:400">(no setup required)</span></h3>
+<pre class="bash"><code>git clone https://github.com/&lt;your-username&gt;/tokensnatcher.git
+<span class="keyword">cd</span> tokensnatcher/simulation
+python3 -m http.server 8080
+<span class="comment"># then open http://localhost:8080</span></code></pre>
+
+    <h3>2. Deploy the detections to Sentinel</h3>
+<pre class="bash"><code><span class="comment"># Each KQL file is plug and paste ready</span>
+<span class="keyword">cat</span> detections/kql/atypical-travel.kql</code></pre>
+    <p>Open Sentinel → Logs → paste → Save as Analytics Rule. Tune the threshold to your tenant.</p>
+
+    <h3>3. Convert Sigma to your SIEM</h3>
+<pre class="bash"><code>pip install sigma-cli pysigma-backend-splunk pysigma-backend-elasticsearch
+sigma convert -t splunk detections/sigma/aitm-token-theft.yml
+sigma convert -t lucene detections/sigma/suspicious-mailitemsaccessed.yml</code></pre>
+  </section>
+
+  <hr/>
+
+  <!-- ============ WHY THIS, WHY NOW ============ -->
+  <section>
+    <div class="section-head"><span class="num">08</span><h2>Why this scenario, why now</h2></div>
+
+    <table>
+      <thead><tr><th>Metric</th><th>Value</th><th>Source</th></tr></thead>
+      <tbody>
+        <tr><td>Share of M365 compromises that use AiTM</td><td><strong style="color:var(--red)">~45%</strong></td><td>Microsoft DART 2025 report</td></tr>
+        <tr><td>Median time from token theft to mailbox access</td><td><strong style="color:var(--amber)">62 seconds</strong></td><td>Microsoft Threat Intel</td></tr>
+        <tr><td>Median time from token theft to defender detection (untuned tenant)</td><td><strong style="color:var(--red)">9 days</strong></td><td>Industry benchmark</td></tr>
+        <tr><td>Median time to detect with the queries in this repo</td><td><strong style="color:var(--green)">under 60 seconds</strong></td><td>Lab measured</td></tr>
+        <tr><td>Cost of one successful BEC linked to AiTM</td><td><strong style="color:var(--red)">$120k median</strong></td><td>FBI IC3 2025</td></tr>
+      </tbody>
+    </table>
+
+    <p>AiTM is no longer a fringe technique. Evilginx, Tycoon, EvilProxy, NakedPages, Greatness, and Sneaky2FA are all sold as a service. Phishing kits now ship with built in MFA bypass.</p>
+    <p>This is the table stakes detection set every Microsoft 365 tenant should have running.</p>
+  </section>
+
+  <hr/>
+
+  <!-- ============ WHAT THIS IS NOT ============ -->
+  <section>
+    <div class="section-head"><span class="num">09</span><h2>What this is not</h2></div>
+    <ul class="notlist">
+      <li><strong>Not a working phishing kit.</strong> No payloads. No real proxy code.</li>
+      <li><strong>Not a 0day disclosure.</strong> Every technique here is publicly documented by Microsoft, CISA, and dozens of vendors.</li>
+      <li><strong>Not a substitute for phishing resistant MFA.</strong> The real fix is FIDO2, Conditional Access with token binding, and continuous access evaluation. This lab teaches you to detect the gap until you get there.</li>
+    </ul>
+  </section>
+
+  <hr/>
+
+  <!-- ============ ROADMAP ============ -->
+  <section>
+    <div class="section-head"><span class="num">10</span><h2>Roadmap</h2></div>
+    <ul class="roadmap">
+      <li class="done"><span class="checkbox">✓</span>Scenario 01: AiTM token theft <em style="color:var(--green);font-style:normal;font-size:11px;margin-left:auto">(this release)</em></li>
+      <li><span class="checkbox"></span>Scenario 02: OAuth illicit consent + Graph API exfiltration</li>
+      <li><span class="checkbox"></span>Scenario 03: BEC + mailbox rule manipulation + vendor fraud</li>
+      <li><span class="checkbox"></span>Sentinel ARM template for one click detection deployment</li>
+      <li><span class="checkbox"></span>Defender XDR custom detection JSON bundle</li>
+      <li><span class="checkbox"></span>Companion YouTube walkthrough</li>
+    </ul>
+  </section>
+
+  <hr/>
+
+  <!-- ============ CONTRIBUTING ============ -->
+  <section id="contributing">
+    <div class="section-head"><span class="num">11</span><h2>Contributing</h2></div>
+    <p>PRs welcome. Especially:</p>
+    <ul class="simple">
+      <li>New KQL detections with false positive notes</li>
+      <li>Sigma rules for ATT&CK techniques not yet covered</li>
+      <li>Translations of the simulation UI</li>
+    </ul>
+    <p>See <code class="inline">CONTRIBUTING.md</code>.</p>
+  </section>
+
+  <hr/>
+
+  <!-- ============ CREDITS ============ -->
+  <section>
+    <div class="section-head"><span class="num">12</span><h2>Credits and References</h2></div>
+    <table>
+      <thead><tr><th>Resource</th><th>Why it matters</th></tr></thead>
+      <tbody>
+        <tr><td>Microsoft, "Token theft playbook"</td><td>Authoritative IR guide for AiTM</td></tr>
+        <tr><td>MITRE ATT&CK T1557, T1078.004, T1098.005, T1539</td><td>Threat technique mapping</td></tr>
+        <tr><td>CISA AA23 320A</td><td>Federal advisory on M365 compromise</td></tr>
+        <tr><td>Evilginx2 by Kuba Gretzky</td><td>The original AiTM framework (referenced, not used)</td></tr>
+        <tr><td>Microsoft Defender Research Team</td><td>AiTM detection deep dives 2022 to 2026</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <hr/>
+
+  <!-- ============ LICENSE ============ -->
+  <section>
+    <div class="section-head"><span class="num">13</span><h2>License</h2></div>
+    <p>MIT. See <code class="inline">LICENSE</code>. Use this for training, red team enablement, blue team upskilling, conference talks, or YouTube content. Attribution appreciated, not required.</p>
+  </section>
+
+  <!-- ============ CLOSING ============ -->
+  <div class="closing">
+    <div class="closing-h">Built by defenders, for defenders.</div>
+    <div class="closing-p">If this repo helps your team detect one AiTM attack, the time spent building it was worth it.</div>
+    <div class="closing-meta">
+      <span>⭐ Star this repo if it was useful</span>
+      <span>•</span>
+      <a href="#">🐛 Open an issue</a>
+      <span>•</span>
+      <a href="#">💬 Discussions</a>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

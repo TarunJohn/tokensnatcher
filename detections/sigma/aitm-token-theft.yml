@@ -1,0 +1,54 @@
+title: AiTM Token Theft Kill Chain Correlated
+id: 7c3b9a40-1f6e-4c2a-b8f1-8d2e4f6a1b7c
+status: experimental
+description: |
+  Correlates a risky sign in event with mailbox access within a short window,
+  indicating likely AiTM (Adversary in the Middle) token theft and replay.
+  Microsoft 365 specific. Designed for Microsoft Defender XDR Advanced Hunting,
+  Sentinel, or any SIEM ingesting Entra ID sign in logs and Exchange UAL.
+author: TokenSnatcher Project
+date: 2026/05/15
+modified: 2026/05/15
+references:
+  - https://github.com/your-username/tokensnatcher
+  - https://attack.mitre.org/techniques/T1557/
+  - https://attack.mitre.org/techniques/T1539/
+  - https://learn.microsoft.com/en-us/microsoft-365/security/defender/playbook-responding-ransomware-m365-defender
+tags:
+  - attack.credential_access
+  - attack.t1539
+  - attack.t1557
+  - attack.t1078.004
+  - attack.t1098.005
+  - detection.threat_hunting
+logsource:
+  product: m365
+  service: signinlogs
+detection:
+  signin_risky:
+    EventType: "SignIn"
+    ResultType: 0
+    RiskLevelAggregated|contains:
+      - "high"
+      - "medium"
+    RiskEventTypes|contains:
+      - "anonymizedIPAddress"
+      - "atypicalTravel"
+      - "unfamiliarFeatures"
+      - "unlikelyTravel"
+      - "maliciousIPAddress"
+  mailbox_access:
+    EventType: "MailboxActivity"
+    Operation:
+      - "MailItemsAccessed"
+      - "New-InboxRule"
+      - "Set-InboxRule"
+      - "UpdateInboxRules"
+      - "Send"
+  timeframe: 10m
+  condition: signin_risky and mailbox_access | within timeframe
+falsepositives:
+  - Legitimate users on roaming devices with new IPs and immediate Outlook activity
+  - Mobile users on cellular networks switching between Wi Fi and LTE
+  - Power users running automation against their own mailbox
+level: high

@@ -1,0 +1,37 @@
+title: Suspicious MailItemsAccessed Burst Indicating Programmatic Mailbox Reading
+id: a4e7d1b2-5f3c-4a8e-9b6d-1c2e8f4a7d9b
+status: experimental
+description: |
+  Detects unusually high volume of MailItemsAccessed audit events for a single
+  user within a short window, indicating an attacker is bulk reading the
+  mailbox after stealing a session. Requires E5 or Microsoft 365 G5 licensing
+  for MailItemsAccessed events to be present in the Unified Audit Log.
+author: TokenSnatcher Project
+date: 2026/05/15
+modified: 2026/05/15
+references:
+  - https://github.com/your-username/tokensnatcher
+  - https://learn.microsoft.com/en-us/purview/audit-log-investigate-accounts
+  - https://attack.mitre.org/techniques/T1114/002/
+tags:
+  - attack.collection
+  - attack.t1114.002
+  - attack.credential_access
+  - attack.t1539
+logsource:
+  product: m365
+  service: exchange
+detection:
+  selection:
+    Workload: "Exchange"
+    Operation: "MailItemsAccessed"
+  filter_ediscovery:
+    ClientInfoString|contains: "eDiscovery"
+  condition: selection and not filter_ediscovery | count() by UserId > 100
+  timeframe: 5m
+falsepositives:
+  - eDiscovery searches initiated by compliance officers
+  - Mailbox migrations and tenant to tenant moves
+  - IMAP/POP heavy clients on first sync
+  - Power users doing legitimate large search and read sessions
+level: high

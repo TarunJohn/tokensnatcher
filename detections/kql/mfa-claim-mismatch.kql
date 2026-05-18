@@ -1,0 +1,39 @@
+// ============================================================================
+// TokenSnatcher // Detection 13
+// Token reused without MFA claim where original required MFA
+// ----------------------------------------------------------------------------
+// When a refresh token is replayed by an attacker, the resulting access
+// token may be issued without an MFA amr claim, depending on Conditional
+// Access policy. Defenders can catch the inconsistency between sessions
+// that originally required MFA and subsequent token redemption without it.
+//
+// MITRE: T1621 (MFA Request Generation), T1078.004 (Cloud Accounts)
+// Phase: Token Theft + Replay
+// Source: SigninLogs (Entra ID)
+// FP rate: MEDIUM. Requires Conditional Access policy tuning to be useful.
+// ============================================================================
+
+let mfa_required_apps = dynamic(["Office 365 Exchange Online", "Office 365 SharePoint Online", "Microsoft Teams"]);
+SigninLogs
+| where TimeGenerated > ago(24h)
+| where ResultType == 0
+| where AppDisplayName in (mfa_required_apps)
+| extend AuthDetails = parse_json(tostring(AuthenticationDetails))
+| extend AuthMethods = AuthDetails[0].authenticationMethod
+| extend AuthStepResult = tostring(AuthDetails[0].authenticationStepResultDetail)
+| extend AmrClaim = tostring(parse_json(tostring(AuthenticationProcessingDetails)))
+| extend RequiredMfa = tostring(ConditionalAccessStatus) == "success" and AuthRequirement == "multiFactorAuthentication"
+| extend SatisfiedByClaim = AmrClaim has "mfa" or AmrClaim has "claimsProvidedByMfa"
+| where RequiredMfa and not(SatisfiedByClaim)
+| project
+    TimeGenerated,
+    UserPrincipalName,
+    IPAddress,
+    Country = tostring(LocationDetails.countryOrRegion),
+    AppDisplayName,
+    AuthMethods,
+    AmrClaim,
+    AuthRequirement,
+    ConditionalAccessStatus,
+    Verdict = "Token redeemed without expected MFA claim"
+| order by TimeGenerated desc

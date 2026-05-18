@@ -1,0 +1,70 @@
+// ============================================================================
+// TokenSnatcher // Detection 06
+// New inbox rule with hidden or suspicious naming pattern
+// ----------------------------------------------------------------------------
+// AiTM operators almost always create an inbox rule for persistence. The
+// goal: hide replies that mention "phish", "wire fraud", "security alert",
+// and dump them in RSS Feeds or Junk. Common rule names are blank, a single
+// character, a period, or three dots so the user does not notice in OWA.
+//
+// MITRE: T1098.005 (Email Forwarding Rule), T1564.008 (Hidden Inbox Rule)
+// Phase: Persist
+// Source: OfficeActivity (Unified Audit Log)
+// FP rate: LOW. Tune the suspicious keywords list to your environment.
+// ============================================================================
+
+let suspicious_names = dynamic([".", "..", "...", "....", " ", "-", "_", "a", "1", "rule"]);
+let suspicious_keywords = dynamic([
+    "phish", "phishing", "spam", "malware", "fraud", "wire", "invoice",
+    "security", "alert", "suspicious", "compromise", "hacked", "breach",
+    "microsoft", "admin", "helpdesk", "it support", "abuse", "scam"
+]);
+let suspicious_folders = dynamic(["RSS Feeds", "RSS Subscriptions", "Junk Email", "Deleted Items", "Conversation History", "Archive"]);
+OfficeActivity
+| where TimeGenerated > ago(24h)
+| where Operation in ("New-InboxRule", "Set-InboxRule", "UpdateInboxRules")
+| extend Params = parse_json(Parameters)
+| mv-apply p = Params on
+    (
+        extend ParamName = tostring(p.Name), ParamValue = tostring(p.Value)
+        | summarize make_bag(pack(ParamName, ParamValue))
+    )
+| extend
+    RuleName        = tostring(bag_["Name"]),
+    MoveToFolder    = tostring(bag_["MoveToFolder"]),
+    DeleteMessage   = tostring(bag_["DeleteMessage"]),
+    MarkAsRead      = tostring(bag_["MarkAsRead"]),
+    ForwardTo       = tostring(bag_["ForwardTo"]),
+    RedirectTo      = tostring(bag_["RedirectTo"]),
+    BodyContains    = tostring(bag_["BodyContainsWords"]),
+    SubjectContains = tostring(bag_["SubjectContainsWords"]),
+    FromAddress     = tostring(bag_["From"])
+| extend NameHidden = RuleName in (suspicious_names) or strlen(trim(@"\s", RuleName)) <= 2
+| extend KeywordMatch =
+    SubjectContains has_any (suspicious_keywords) or BodyContains has_any (suspicious_keywords)
+| extend FolderSuspicious = MoveToFolder in (suspicious_folders)
+| extend DeletesOrHides = DeleteMessage =~ "true" or MarkAsRead =~ "true" or FolderSuspicious
+| where NameHidden or (KeywordMatch and DeletesOrHides)
+| project
+    TimeGenerated,
+    UserId,
+    ClientIP,
+    Operation,
+    RuleName,
+    MoveToFolder,
+    DeleteMessage,
+    MarkAsRead,
+    ForwardTo,
+    RedirectTo,
+    SubjectContains,
+    BodyContains,
+    FromAddress,
+    NameHidden,
+    KeywordMatch,
+    Verdict = case(
+        NameHidden and KeywordMatch, "HIGH: hidden name + keyword filter",
+        NameHidden, "MEDIUM: hidden rule name",
+        KeywordMatch and DeletesOrHides, "MEDIUM: keyword filter that hides",
+        "LOW"
+    )
+| order by TimeGenerated desc

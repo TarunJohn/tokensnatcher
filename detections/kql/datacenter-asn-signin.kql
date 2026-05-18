@@ -1,0 +1,38 @@
+// ============================================================================
+// TokenSnatcher // Detection 12
+// Session cookie replay from datacenter / hosting ASN
+// ----------------------------------------------------------------------------
+// Most users do not sign in from a datacenter. AiTM operators run their
+// reverse proxy on cheap VPS providers. Any successful sign in originating
+// from a known hosting ASN deserves a second look. Pair with the atypical
+// travel detection for a high confidence chain.
+//
+// MITRE: T1557 (AiTM), T1090 (Proxy)
+// Phase: Relay + Replay
+// Source: SigninLogs enriched with ASN data
+// FP rate: MEDIUM. Allowlist your own M365 service IPs and corporate cloud.
+// ============================================================================
+
+let known_hosting_asns = dynamic([
+    "AS14061", "AS16509", "AS14618", "AS8075",   // DigitalOcean, AWS, AWS, Microsoft
+    "AS63949", "AS20473", "AS24940", "AS16276",  // Linode, Choopa/Vultr, Hetzner, OVH
+    "AS200651", "AS9009", "AS396982", "AS14907", // Flokinet, M247, Google, Wikimedia
+    "AS62240", "AS35916", "AS210644", "AS208091" // Clouvider, Multacom, AEZA, Stark
+]);
+SigninLogs
+| where TimeGenerated > ago(24h)
+| where ResultType == 0
+| where AppDisplayName !in ("Microsoft Exchange Online Protection", "Windows Azure Active Directory")
+| extend ASN = tostring(NetworkLocationDetails)
+| where ASN has_any (known_hosting_asns) or AutonomousSystemNumber in (known_hosting_asns)
+| project
+    TimeGenerated,
+    UserPrincipalName,
+    IPAddress,
+    ASN,
+    Country = tostring(LocationDetails.countryOrRegion),
+    City = tostring(LocationDetails.city),
+    UserAgent,
+    AppDisplayName,
+    ConditionalAccessStatus
+| order by TimeGenerated desc
